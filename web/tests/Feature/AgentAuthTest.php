@@ -22,12 +22,18 @@ test('agent can login and is redirected to dashboard', function () {
         'password' => 'Agent@12345',
     ]);
 
+    $tab = 'tabagentauth';
+
     $response = $this->post(route('login.store'), [
         'email' => $agent->email,
         'password' => 'Agent@12345',
+        '_tab' => $tab,
     ]);
 
-    $response->assertRedirect(route('agent.dashboard'));
+    $response->assertRedirect(route('agent.dashboard', ['_tab' => $tab]));
+
+    // Sesi login aktif selama tab ikut dibawa (perilaku multi-tab).
+    $this->get(route('agent.dashboard', ['_tab' => $tab]))->assertOk();
     $this->assertAuthenticatedAs($agent, 'agent');
 });
 
@@ -64,7 +70,7 @@ test('login page stays open when an actor is already logged in', function () {
     $this->actingAs($agent, 'agent')
         ->get(route('login'))
         ->assertOk()
-        ->assertSee('Sedang login di browser ini');
+        ->assertSee('Masuk ke sistem');
 });
 
 test('pimpinan can open the login page without logging out first', function () {
@@ -77,7 +83,7 @@ test('pimpinan can open the login page without logging out first', function () {
     $this->actingAs($pimpinan, 'pimpinan')
         ->get(route('login'))
         ->assertOk()
-        ->assertSee('Pimpinan · Pimpinan 1');
+        ->assertSee('Masuk ke sistem');
 });
 
 test('superadmin can open the login page without logging out first', function () {
@@ -90,7 +96,7 @@ test('superadmin can open the login page without logging out first', function ()
     $this->actingAs($superadmin, 'superadmin')
         ->get(route('login'))
         ->assertOk()
-        ->assertSee('Superadmin · Superadmin');
+        ->assertSee('Masuk ke sistem');
 });
 
 test('one browser can be logged in as every actor at once', function () {
@@ -110,25 +116,25 @@ test('one browser can be logged in as every actor at once', function () {
         'password' => 'Pimpinan@12345',
     ]);
 
-    $this->post(route('login.store'), [
-        'email' => $superadmin->email,
-        'password' => 'password',
-    ])->assertRedirect(route('superadmin.dashboard'));
+    $tabs = [
+        'superadmin' => ['user' => $superadmin, 'password' => 'password', 'tab' => 'tabsuperadmin'],
+        'agent' => ['user' => $agent, 'password' => 'Agent@12345', 'tab' => 'tabagentmulti'],
+        'pimpinan' => ['user' => $pimpinan, 'password' => 'Pimpinan@12345', 'tab' => 'tabpimpinan'],
+    ];
 
-    // Login aktor berikutnya tidak perlu logout aktor sebelumnya.
-    $this->post(route('login.store'), [
-        'email' => $agent->email,
-        'password' => 'Agent@12345',
-    ])->assertRedirect(route('agent.dashboard'));
+    foreach ($tabs as $guard => $session) {
+        $this->post(route('login.store'), [
+            'email' => $session['user']->email,
+            'password' => $session['password'],
+            '_tab' => $session['tab'],
+        ])->assertRedirect(route("{$guard}.dashboard", ['_tab' => $session['tab']]));
+    }
 
-    $this->post(route('login.store'), [
-        'email' => $pimpinan->email,
-        'password' => 'Pimpinan@12345',
-    ])->assertRedirect(route('pimpinan.dashboard'));
-
-    $this->assertAuthenticatedAs($superadmin, 'superadmin');
-    $this->assertAuthenticatedAs($agent, 'agent');
-    $this->assertAuthenticatedAs($pimpinan, 'pimpinan');
+    // Setiap aktor tetap login di tabnya sendiri.
+    foreach ($tabs as $guard => $session) {
+        $this->get(route("{$guard}.dashboard", ['_tab' => $session['tab']]))->assertOk();
+        $this->assertAuthenticatedAs($session['user'], $guard);
+    }
 });
 
 test('logout only ends the requested actor session', function () {
@@ -143,19 +149,29 @@ test('logout only ends the requested actor session', function () {
         'password' => 'Agent@12345',
     ]);
 
+    $superadminTab = 'tabsuperlogout';
+    $agentTab = 'tabagentlogout';
+
     $this->post(route('login.store'), [
         'email' => $superadmin->email,
         'password' => 'password',
+        '_tab' => $superadminTab,
     ]);
     $this->post(route('login.store'), [
         'email' => $agent->email,
         'password' => 'Agent@12345',
+        '_tab' => $agentTab,
     ]);
 
-    $this->post(route('logout'), ['guard' => 'agent'])
-        ->assertRedirect(route('login'));
+    $logoutResponse = $this->post(route('logout'), ['_tab' => $agentTab, 'guard' => 'agent']);
+    $logoutResponse->assertRedirect(route('login'));
 
-    $this->assertGuest('agent');
+    // Hapus sesi tab agent, sesi tab superadmin tetap utuh.
+    $logoutResponse->assertSessionMissing("tab_auth.{$agentTab}");
+    $logoutResponse->assertSessionHas("tab_auth.{$superadminTab}");
+
+    // Tab superadmin tidak terpengaruh logout tab agent.
+    $this->get(route('superadmin.dashboard', ['_tab' => $superadminTab]))->assertOk();
     $this->assertAuthenticatedAs($superadmin, 'superadmin');
 });
 
@@ -174,16 +190,24 @@ test('logout without a guard ends every actor session', function () {
     $this->post(route('login.store'), [
         'email' => $superadmin->email,
         'password' => 'password',
+        '_tab' => 'tabsuperall',
     ]);
     $this->post(route('login.store'), [
         'email' => $agent->email,
         'password' => 'Agent@12345',
+        '_tab' => 'tabagentall',
     ]);
 
-    $this->post(route('logout'))->assertRedirect(route('login'));
+    $logoutResponse = $this->post(route('logout'));
+    $logoutResponse->assertRedirect(route('login'));
+    $logoutResponse->assertSessionMissing('tab_auth');
 
     $this->assertGuest('superadmin');
     $this->assertGuest('agent');
+
+    // Kedua tab tidak punya sesi login lagi.
+    $this->get(route('superadmin.dashboard', ['_tab' => 'tabsuperall']))->assertRedirect(route('login'));
+    $this->get(route('agent.dashboard', ['_tab' => 'tabagentall']))->assertRedirect(route('login'));
 });
 
 test('agent pages keep their own sidebar when other actors are logged in', function () {
@@ -201,13 +225,15 @@ test('agent pages keep their own sidebar when other actors are logged in', funct
     $this->post(route('login.store'), [
         'email' => $superadmin->email,
         'password' => 'password',
+        '_tab' => 'tabsupersidebar',
     ]);
     $this->post(route('login.store'), [
         'email' => $agent->email,
         'password' => 'Agent@12345',
+        '_tab' => 'tabagentsidebar',
     ]);
 
-    $response = $this->get(route('agent.dashboard'));
+    $response = $this->get(route('agent.dashboard', ['_tab' => 'tabagentsidebar']));
 
     $response->assertOk();
     $response->assertSee('whitespace-nowrap">Agent</h1>', false);

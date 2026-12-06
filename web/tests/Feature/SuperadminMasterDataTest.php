@@ -27,6 +27,9 @@ function authenticatedMasterDataSuperadmin(): Superadmin
 test('agent master data paginates and preserves filters', function (): void {
     authenticatedMasterDataSuperadmin();
 
+    // Mulai dari data bersih supaya urutan halaman dapat diprediksi.
+    Agent::query()->delete();
+
     foreach (range(1, 21) as $index) {
         Agent::create([
             'name' => "Agent {$index}",
@@ -43,13 +46,17 @@ test('agent master data paginates and preserves filters', function (): void {
     $response
         ->assertOk()
         ->assertSee('Menampilkan')
-        ->assertSee('Agent 16')
+        ->assertSee('Agent 6')
+        ->assertSee('Agent 10')
         ->assertDontSee('Agent 21')
         ->assertSee('q=Agent');
 });
 
 test('pimpinan master data paginates and preserves filters', function (): void {
     authenticatedMasterDataSuperadmin();
+
+    // Mulai dari data bersih supaya urutan halaman dapat diprediksi.
+    Pimpinan::query()->delete();
 
     foreach (range(1, 21) as $index) {
         Pimpinan::create([
@@ -67,7 +74,8 @@ test('pimpinan master data paginates and preserves filters', function (): void {
     $response
         ->assertOk()
         ->assertSee('Menampilkan')
-        ->assertSee('Pimpinan 16')
+        ->assertSee('Pimpinan 6')
+        ->assertSee('Pimpinan 10')
         ->assertDontSee('Pimpinan 21')
         ->assertSee('q=Pimpinan');
 });

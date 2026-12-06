@@ -91,7 +91,7 @@ DS5_SQL = """SELECT
     WHEN 4 THEN 'Baik (4)'
     WHEN 3 THEN 'Cukup (3)'
     WHEN 2 THEN 'Kurang (2)'
-    ELSE 'Sangat Kurang (1)'
+    ELSE 'Sangat Buruk (1)'
   END AS label_skor,
   CASE
     WHEN t.source = 'data-uji' OR t.tanggal_jam >= '2026-10-01' THEN 'Data Uji'
@@ -100,24 +100,8 @@ DS5_SQL = """SELECT
   %s AS triwulan
 FROM (
   SELECT r.id, r.kode_reservasi, r.agent_id, r.tanggal_jam, r.tahun, r.rated_at, r.source,
-         'Kemudahan Verifikasi' AS pertanyaan, 1 AS urutan, r.rating_kemudahan AS skor
-    FROM reservations r WHERE r.rating_kemudahan IS NOT NULL
-  UNION ALL
-  SELECT r.id, r.kode_reservasi, r.agent_id, r.tanggal_jam, r.tahun, r.rated_at, r.source,
-         'Efisiensi Waktu', 2, r.rating_efisiensi
-    FROM reservations r WHERE r.rating_efisiensi IS NOT NULL
-  UNION ALL
-  SELECT r.id, r.kode_reservasi, r.agent_id, r.tanggal_jam, r.tahun, r.rated_at, r.source,
-         'Sikap Pelayanan', 3, r.rating_sikap
-    FROM reservations r WHERE r.rating_sikap IS NOT NULL
-  UNION ALL
-  SELECT r.id, r.kode_reservasi, r.agent_id, r.tanggal_jam, r.tahun, r.rated_at, r.source,
-         'Kejelasan & Solusi', 4, r.rating_kejelasan
-    FROM reservations r WHERE r.rating_kejelasan IS NOT NULL
-  UNION ALL
-  SELECT r.id, r.kode_reservasi, r.agent_id, r.tanggal_jam, r.tahun, r.rated_at, r.source,
-         'Kepuasan Keseluruhan', 5, r.rating_kepuasan
-    FROM reservations r WHERE r.rating_kepuasan IS NOT NULL
+         'Skor Bintang' AS pertanyaan, 1 AS urutan, r.rating AS skor
+    FROM reservations r WHERE r.rating IS NOT NULL
 ) t""" % triwulan_case("t.tanggal_jam")
 
 

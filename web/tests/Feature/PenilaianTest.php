@@ -23,16 +23,12 @@ function makePenilaianReservation(array $overrides = []): Reservation
 }
 
 /**
- * Payload penilaian Likert yang selalu lengkap untuk kelima pertanyaan.
+ * Payload penilaian bintang tunggal (skor 1–5).
  */
 function validRatingPayload(array $overrides = []): array
 {
     return array_merge([
-        'rating_kemudahan' => 5,
-        'rating_efisiensi' => 4,
-        'rating_sikap' => 5,
-        'rating_kejelasan' => 4,
-        'rating_kepuasan' => 5,
+        'rating' => 5,
     ], $overrides);
 }
 
@@ -61,8 +57,18 @@ test('unknown reservation code redirects back with an error', function () {
         'kode_reservasi' => 'RES-20260413-ZZZZ',
     ]));
 
-    $response->assertRedirect(route('penilaian'));
-    $response->assertSessionHasErrors('kode_reservasi');
+    // Kode yang diketik diarahkan dulu ke halaman penilaian yang bisa dibagikan.
+    $response->assertRedirect(route('penilaian.show', [
+        'kodeReservasi' => 'RES-20260413-ZZZZ',
+    ]));
+
+    // Kode yang tidak dikenal kembali ke form penilaian dengan error.
+    $followUp = $this->get(route('penilaian.show', [
+        'kodeReservasi' => 'RES-20260413-ZZZZ',
+    ]));
+
+    $followUp->assertRedirect(route('penilaian'));
+    $followUp->assertSessionHasErrors('kode_reservasi');
 });
 
 test('rating page shows guest and agent details', function () {
@@ -89,7 +95,7 @@ test('rating page shows guest and agent details', function () {
     $response->assertSee($reservation->jenis_layanan);
 });
 
-test('rating form shows all five likert questions', function () {
+test('rating form shows the star score picker with labels', function () {
     Carbon::setTestNow('2026-04-13 15:30:00');
 
     $reservation = makePenilaianReservation();
@@ -99,13 +105,16 @@ test('rating form shows all five likert questions', function () {
     $response->assertOk();
     $response->assertSee('Kirim Penilaian');
 
-    foreach (Reservation::RATING_QUESTIONS as $column => $question) {
-        $response->assertSee($question);
-        $response->assertSee('name="' . $column . '"', false);
+    // Satu input bintang bernama "rating" dengan 5 pilihan skor.
+    $response->assertSee('name="rating"', false);
+
+    for ($score = 1; $score <= 5; $score++) {
+        $response->assertSee('value="' . $score . '"', false);
     }
 
-    foreach (Reservation::RATING_STATEMENTS as $statement) {
-        $response->assertSee($statement);
+    // Label skor 1–5 tampil di form.
+    foreach (Reservation::RATING_LABELS as $label) {
+        $response->assertSee($label);
     }
 
     Carbon::setTestNow();
@@ -142,7 +151,7 @@ test('rating form is shown when the service is completed on the same day', funct
     Carbon::setTestNow();
 });
 
-test('all five ratings are stored on the reservation', function () {
+test('the star rating is stored on the reservation', function () {
     Carbon::setTestNow('2026-04-13 16:00:00');
 
     $reservation = makePenilaianReservation();
@@ -157,11 +166,7 @@ test('all five ratings are stored on the reservation', function () {
 
     $this->assertDatabaseHas('reservations', [
         'kode_reservasi' => $reservation->kode_reservasi,
-        'rating_kemudahan' => 5,
-        'rating_efisiensi' => 4,
-        'rating_sikap' => 5,
-        'rating_kejelasan' => 4,
-        'rating_kepuasan' => 5,
+        'rating' => 5,
         'rating_comment' => 'Pelayanan sangat membantu.',
     ]);
 
@@ -169,12 +174,12 @@ test('all five ratings are stored on the reservation', function () {
 
     expect($refreshed->rated_at)->not->toBeNull();
     expect($refreshed->has_complete_rating)->toBeTrue();
-    expect($refreshed->average_rating)->toEqualWithDelta(4.6, 0.01);
+    expect($refreshed->average_rating)->toEqualWithDelta(5.0, 0.01);
 
     Carbon::setTestNow();
 });
 
-test('each likert question is required', function () {
+test('rating score is required', function () {
     Carbon::setTestNow('2026-04-13 16:00:00');
 
     $reservation = makePenilaianReservation();
@@ -184,7 +189,7 @@ test('each likert question is required', function () {
             'rating_comment' => 'Tanpa nilai.',
         ]);
 
-    $response->assertSessionHasErrors(array_keys(Reservation::RATING_QUESTIONS));
+    $response->assertSessionHasErrors('rating');
 
     expect($reservation->refresh()->has_complete_rating)->toBeFalse();
     expect($reservation->refresh()->rated_at)->toBeNull();
@@ -192,19 +197,19 @@ test('each likert question is required', function () {
     Carbon::setTestNow();
 });
 
-test('likert answers must be between one and five', function () {
+test('rating score must be between one and five', function () {
     Carbon::setTestNow('2026-04-13 16:00:00');
 
     $reservation = makePenilaianReservation();
 
     $response = $this->post(route('penilaian.store', $reservation->kode_reservasi), [
-        ...validRatingPayload(['rating_sikap' => 9]),
+        ...validRatingPayload(['rating' => 9]),
     ]);
 
-    $response->assertSessionHasErrors('rating_sikap');
+    $response->assertSessionHasErrors('rating');
 
     expect($reservation->refresh()->has_complete_rating)->toBeFalse();
-    expect($reservation->refresh()->rating_sikap)->toBeNull();
+    expect($reservation->refresh()->rating)->toBeNull();
 
     Carbon::setTestNow();
 });
@@ -220,7 +225,7 @@ test('rating comment is optional', function () {
 
     $this->assertDatabaseHas('reservations', [
         'kode_reservasi' => $reservation->kode_reservasi,
-        'rating_kemudahan' => 5,
+        'rating' => 5,
         'rating_comment' => null,
     ]);
 
@@ -249,13 +254,7 @@ test('already rated reservation cannot be rated again', function () {
     Carbon::setTestNow('2026-04-13 16:00:00');
 
     $reservation = makePenilaianReservation([
-        ...validRatingPayload([
-            'rating_kemudahan' => 3,
-            'rating_efisiensi' => 3,
-            'rating_sikap' => 3,
-            'rating_kejelasan' => 3,
-            'rating_kepuasan' => 3,
-        ]),
+        'rating' => 3,
         'rating_comment' => 'Penilaian pertama.',
         'rated_at' => '2026-04-13 12:00:00',
     ]);
@@ -267,13 +266,7 @@ test('already rated reservation cannot be rated again', function () {
     $page->assertDontSee('Kirim Penilaian');
 
     $response = $this->post(route('penilaian.store', $reservation->kode_reservasi), [
-        ...validRatingPayload([
-            'rating_kemudahan' => 1,
-            'rating_efisiensi' => 1,
-            'rating_sikap' => 1,
-            'rating_kejelasan' => 1,
-            'rating_kepuasan' => 1,
-        ]),
+        ...validRatingPayload(['rating' => 1]),
         'rating_comment' => 'Penilaian kedua.',
     ]);
 
@@ -281,8 +274,7 @@ test('already rated reservation cannot be rated again', function () {
 
     $this->assertDatabaseHas('reservations', [
         'kode_reservasi' => $reservation->kode_reservasi,
-        'rating_kemudahan' => 3,
-        'rating_kepuasan' => 3,
+        'rating' => 3,
         'rating_comment' => 'Penilaian pertama.',
     ]);
 

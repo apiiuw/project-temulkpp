@@ -243,7 +243,7 @@ final class DashboardController extends Controller
         $activeAgents = (clone $agentQuery)->where('is_active', true)->count();
 
         $averageRatingSub = Reservation::query()
-            ->selectRaw('AVG((rating_kemudahan + rating_efisiensi + rating_sikap + rating_kejelasan + rating_kepuasan) / ' . count(Reservation::RATING_QUESTIONS) . ')')
+            ->selectRaw('AVG(rating)')
             ->whereColumn('agents.id', 'reservations.agent_id');
 
         $agentPerformance = $agentQuery
@@ -251,12 +251,7 @@ final class DashboardController extends Controller
                 'reservations as total_reservations_count',
                 'reservations as completed_reservations_count' => fn ($query) => $query->where('status', 'completed'),
                 'reservations as active_reservations_count' => fn ($query) => $query->whereIn('status', self::ONGOING_STATUSES),
-                'reservations as rated_reservations_count' => fn ($query) => $query
-                    ->whereNotNull('rating_kemudahan')
-                    ->whereNotNull('rating_efisiensi')
-                    ->whereNotNull('rating_sikap')
-                    ->whereNotNull('rating_kejelasan')
-                    ->whereNotNull('rating_kepuasan'),
+                'reservations as rated_reservations_count' => fn ($query) => $query->whereNotNull('rating'),
             ])
             ->selectSub($averageRatingSub, 'average_rating')
             ->orderBy('id')

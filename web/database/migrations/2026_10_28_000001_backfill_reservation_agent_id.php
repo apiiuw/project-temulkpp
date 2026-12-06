@@ -31,6 +31,13 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // UPDATE ... JOIN hanya didukung MySQL/MariaDB. Database SQLite
+        // (dipakai suite test, :memory:) tidak punya data historis sama sekali,
+        // jadi langkah backfill ini dilewati agar migrasi tetap bisa dijalankan.
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         // Isi agent_id dari source_agent_name (hanya baris yang masih NULL).
         DB::update(
             '

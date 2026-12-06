@@ -41,7 +41,7 @@ test('agent guest token carries row level security clause', function () {
     });
 });
 
-test('pimpinan guest token has no row restriction', function () {
+test('pimpinan guest token has no agent row restriction', function () {
     $pimpinan = Pimpinan::create([
         'name' => 'Pimpinan 1',
         'email' => 'pimpinan.rls1@temulkpp.com',
@@ -55,8 +55,12 @@ test('pimpinan guest token has no row restriction', function () {
     $response->assertOk()->assertJson(['token' => 'guest-abc']);
 
     Http::assertSent(function ($request) {
+        $clauses = collect($request['rls'] ?? [])->pluck('clause');
+
         return str_contains($request->url(), 'guest_token')
-            && ($request['rls'] ?? null) === [];
+            && $clauses->isNotEmpty()
+            && $clauses->every(fn (string $clause) => ! str_contains($clause, 'agent_id'))
+            && $clauses->contains(fn (string $clause) => str_contains($clause, 'tanggal_jam < \'2026-10-01\''));
     });
 });
 
@@ -133,8 +137,10 @@ test('guest token follows the requested dashboard when several actors are logged
         ->assertOk();
 
     Http::assertSent(function ($request) use ($pimpinan) {
+        $clauses = collect($request['rls'] ?? [])->pluck('clause');
+
         return str_contains($request->url(), 'guest_token')
             && ($request['user']['username'] ?? null) === (string) $pimpinan->id
-            && ($request['rls'] ?? null) === [];
+            && $clauses->every(fn (string $clause) => ! str_contains($clause, 'agent_id'));
     });
 });

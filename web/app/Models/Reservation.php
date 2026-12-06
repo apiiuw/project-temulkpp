@@ -70,57 +70,49 @@ class Reservation extends Model
             'waktu_selesai_tatap_muka' => 'datetime',
             'source_row' => 'integer',
             'tahun' => 'integer',
-            'rating_kemudahan' => 'integer',
-            'rating_efisiensi' => 'integer',
-            'rating_sikap' => 'integer',
-            'rating_kejelasan' => 'integer',
-            'rating_kepuasan' => 'integer',
+            'rating' => 'integer',
             'rated_at' => 'datetime',
         ];
     }
 
-    public const RATING_QUESTIONS = [
-        'rating_kemudahan' => 'Kemudahan Verifikasi',
-        'rating_efisiensi' => 'Efisiensi Waktu',
-        'rating_sikap' => 'Sikap Pelayanan',
-        'rating_kejelasan' => 'Kejelasan & Solusi',
-        'rating_kepuasan' => 'Kepuasan Keseluruhan',
-    ];
-
-    public const RATING_STATEMENTS = [
-        'rating_kemudahan' => 'Proses verifikasi kedatangan di meja resepsionis berjalan dengan mudah dan lancar.',
-        'rating_efisiensi' => 'Waktu tunggu dari awal kedatangan hingga dilayani oleh petugas (Agent) berjalan dengan efisien.',
-        'rating_sikap' => 'Petugas (Agent) melayani sesi konsultasi dengan ramah, sopan, dan penuh perhatian.',
-        'rating_kejelasan' => 'Petugas (Agent) memberikan penjelasan dan solusi yang akurat serta mudah dipahami.',
-        'rating_kepuasan' => 'Secara keseluruhan, saya merasa puas dengan kualitas layanan tatap muka yang diberikan.',
+    /**
+     * Label bintang penilaian tamu (skala 1–5).
+     * 1 = Sangat Buruk, 5 = Sangat Baik.
+     */
+    public const RATING_LABELS = [
+        1 => 'Sangat Buruk',
+        2 => 'Kurang',
+        3 => 'Cukup',
+        4 => 'Baik',
+        5 => 'Sangat Baik',
     ];
 
     /**
-     * Rata-rata kelima jawaban Likert, atau null bila belum dinilai sama sekali.
+     * Skor bintang yang valid, dipakai untuk validasi & iterasi legend.
+     */
+    public const RATING_SCORES = [1, 2, 3, 4, 5];
+
+    /**
+     * Rata-rata penilaian, atau null bila belum dinilai sama sekali.
      * Nilai null sengaja dipertahankan agar rata-rata tidak tercemar data historis.
      */
     public function getAverageRatingAttribute(): ?float
     {
-        $scores = collect(self::RATING_QUESTIONS)
-            ->keys()
-            ->map(fn ($column) => $this->getAttribute($column))
-            ->filter(fn ($score) => $score !== null);
+        $score = $this->getAttribute('rating');
 
-        if ($scores->isEmpty()) {
+        if ($score === null) {
             return null;
         }
 
-        return round($scores->avg(), 1);
+        return round((float) $score, 1);
     }
 
     /**
-     * true bila semua pertanyaan sudah dijawab.
+     * true bila tamu sudah mengirimkan skor bintang.
      */
     public function getHasCompleteRatingAttribute(): bool
     {
-        return collect(self::RATING_QUESTIONS)
-            ->keys()
-            ->every(fn ($column) => $this->getAttribute($column) !== null);
+        return $this->getAttribute('rating') !== null;
     }
 
     public function getStatusLabelAttribute(): string

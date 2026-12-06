@@ -25,7 +25,13 @@ Backup layout sebelum diubah:
 Dataset virtual dipilih karena dataset `reservations` (id 1) masih memakai
 metadata lama — kolom rating tidak muncul di daftar kolomnya.
 
-**`rating_rata_rata`** — satu baris per reservasi yang dinilai lengkap:
+> **PENTING (Des 2026):** kolom `rating_kemudahan` … `rating_kepuasan` sudah
+> di-drop oleh migrasi `2026_12_03_000001_add_single_rating_to_reservations_table`
+> dan diganti satu kolom `rating` (bintang 1–5). **Kedua dataset virtual di
+> Superset wajib di-update SQL-nya** (Datasets → Edit → SQL → Save), kalau tidak
+> chart penilaian akan error "Unknown column".
+
+**`rating_rata_rata`** — satu baris per reservasi yang sudah dinilai:
 
 ```sql
 SELECT
@@ -34,42 +40,27 @@ SELECT
     tahun               AS tahun,
     agent_id            AS agent_id,
     rated_at            AS rated_at,
-    CAST(ROUND(
-        (rating_kemudahan + rating_efisiensi + rating_sikap
-         + rating_kejelasan + rating_kepuasan) / 5
-    ) AS SIGNED)        AS skor_rata_rata
+    rating              AS skor_rata_rata
 FROM reservations
-WHERE rating_kemudahan  IS NOT NULL
-  AND rating_efisiensi  IS NOT NULL
-  AND rating_sikap      IS NOT NULL
-  AND rating_kejelasan  IS NOT NULL
-  AND rating_kepuasan   IS NOT NULL
+WHERE rating IS NOT NULL
 ```
 
-`CAST ... AS SIGNED` dipakai agar label potongan chart tampil sebagai
-integer bersih (`1`–`5`), bukan desimal.
+`skor_rata_rata` sudah integer (`1`–`5`), jadi label potongan chart tetap
+tampil bersih tanpa `CAST`.
 
-**`rating_skor`** — *unpivot* 5 kolom rating jadi 5 baris per reservasi:
+**`rating_skor`** — satu baris per reservasi yang sudah dinilai:
 
 ```sql
-SELECT tahun, kode_reservasi, 'Kemudahan Verifikasi'  AS pertanyaan, rating_kemudahan AS skor
-FROM reservations WHERE rating_kemudahan IS NOT NULL
-UNION ALL
-SELECT tahun, kode_reservasi, 'Efisiensi Waktu'       AS pertanyaan, rating_efisiensi AS skor
-FROM reservations WHERE rating_efisiensi IS NOT NULL
-UNION ALL
-SELECT tahun, kode_reservasi, 'Sikap Pelayanan'       AS pertanyaan, rating_sikap     AS skor
-FROM reservations WHERE rating_sikap     IS NOT NULL
-UNION ALL
-SELECT tahun, kode_reservasi, 'Kejelasan dan Solusi'  AS pertanyaan, rating_kejelasan AS skor
-FROM reservations WHERE rating_kejelasan IS NOT NULL
-UNION ALL
-SELECT tahun, kode_reservasi, 'Kepuasan Keseluruhan'  AS pertanyaan, rating_kepuasan  AS skor
-FROM reservations WHERE rating_kepuasan  IS NOT NULL
+SELECT
+    tahun          AS tahun,
+    kode_reservasi AS kode_reservasi,
+    rating         AS skor
+FROM reservations
+WHERE rating IS NOT NULL
 ```
 
-Kolom `pertanyaan` disediakan untuk chart tambahan (mis. bar rata-rata per
-pertanyaan). Dua chart utama memakai `skor`.
+Kolom `pertanyaan` (rata-rata per pertanyaan Likert) tidak ada lagi karena
+skalanya kini satu skor bintang per reservasi. Dua chart utama memakai `skor`.
 
 ## Filter Tahun
 
@@ -113,6 +104,6 @@ embedded dashboard + guest token, jadi perubahan langsung tampil di
 ## Catatan
 
 - `reservations.tahun` terisi `2024`, `2025`, `2026`.
-- Hanya baris dengan **kelima** kolom rating terisi yang ikut dihitung, sama
-  dengan aturan form penilaian (kelima jawaban wajib).
+- Hanya baris dengan `rating IS NOT NULL` (sudah dinilai tamu) yang ikut
+  dihitung — skor 1–5 per reservasi, ulasan `rating_comment` bersifat opsional.
 - Embedding dashboard tetap aktif: `allowed_domains = ["http://localhost:8000"]`.

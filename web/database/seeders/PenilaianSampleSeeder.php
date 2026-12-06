@@ -34,13 +34,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Konsultasi kendala teknis penayangan produk etalase beton precast pada Katalog Elektronik V6.',
                 'catatan_tatap_muka' => 'Telah dipandu verifikasi sertifikasi SNI dan kelengkapan dokumen pendukung. Masalah selesai.',
                 'durasi_menit' => 35,
-                'ratings' => [
-                    'rating_kemudahan' => 5,
-                    'rating_efisiensi' => 5,
-                    'rating_sikap' => 5,
-                    'rating_kejelasan' => 5,
-                    'rating_kepuasan' => 5,
-                ],
+                'rating' => 5,
                 // Komen 1
                 'rating_comment' => 'Pelayanan sangat profesional dan cepat. Penjelasan agent mengenai Katalog V6 sangat jelas dan to-the-point.',
             ],
@@ -53,13 +47,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Sinkronisasi data kualifikasi penyedia antara SIKaP dengan LPSE daerah mengalami timeout.',
                 'catatan_tatap_muka' => 'Dilakukan re-sync manual dan pembersihan cache session pada sistem SIKaP terintegrasi.',
                 'durasi_menit' => 45,
-                'ratings' => [
-                    'rating_kemudahan' => 4,
-                    'rating_efisiensi' => 4,
-                    'rating_sikap' => 5,
-                    'rating_kejelasan' => 5,
-                    'rating_kepuasan' => 5,
-                ],
+                'rating' => 4,
                 // Komen 2
                 'rating_comment' => 'Proses verifikasi di meja resepsionis lancar, ruang konsultasi nyaman dan solusinya langsung bisa dipraktikkan.',
             ],
@@ -72,13 +60,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Email verifikator perusahaan sudah tidak aktif dan butuh pembaruan data kontak utama SPSE.',
                 'catatan_tatap_muka' => 'Identitas direksi telah dicocokkan dengan Akta Notaris terbaru. Akun berhasil dipulihkan.',
                 'durasi_menit' => 20,
-                'ratings' => [
-                    'rating_kemudahan' => 5,
-                    'rating_efisiensi' => 4,
-                    'rating_sikap' => 4,
-                    'rating_kejelasan' => 4,
-                    'rating_kepuasan' => 4,
-                ],
+                'rating' => 4,
                 // Komen 3
                 'rating_comment' => 'Sangat membantu pemulihan akun SPSE kami yang sempat terkunci sebelum tender ditutup.',
             ],
@@ -91,13 +73,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Klarifikasi batasan pengadaan langsung alat kesehatan darurat sesuai Perpres 12/2021.',
                 'catatan_tatap_muka' => 'Diberikan lembar matriks regulasi dan rekomendasi pengadaan darurat bencana/kesehatan.',
                 'durasi_menit' => 50,
-                'ratings' => [
-                    'rating_kemudahan' => 4,
-                    'rating_efisiensi' => 3,
-                    'rating_sikap' => 5,
-                    'rating_kejelasan' => 4,
-                    'rating_kepuasan' => 4,
-                ],
+                'rating' => 4,
                 // Komen 4
                 'rating_comment' => 'Sikap agent sangat ramah dan sabar mendengarkan kendala rumah sakit. Sedikit antre saat verifikasi awal.',
             ],
@@ -110,13 +86,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Gagal submit dokumen penawaran teknis pada tender paket konstruksi jembatan.',
                 'catatan_tatap_muka' => 'Pemeriksaan file PDF yang melebihi ukuran batas maksimum. Berhasil di-split dan upload ulang.',
                 'durasi_menit' => 30,
-                'ratings' => [
-                    'rating_kemudahan' => 5,
-                    'rating_efisiensi' => 5,
-                    'rating_sikap' => 5,
-                    'rating_kejelasan' => 5,
-                    'rating_kepuasan' => 5,
-                ],
+                'rating' => 5,
                 'rating_comment' => null, // Tanpa komentar (1)
             ],
             [
@@ -128,13 +98,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Penggantian Nomor Pokok Wajib Pajak (NPWP) instansi dari format 15 digit ke 16 digit.',
                 'catatan_tatap_muka' => 'Validasi SK Kemenkeu dan pembaruan profil master instansi pada sistem.',
                 'durasi_menit' => 25,
-                'ratings' => [
-                    'rating_kemudahan' => 4,
-                    'rating_efisiensi' => 4,
-                    'rating_sikap' => 4,
-                    'rating_kejelasan' => 4,
-                    'rating_kepuasan' => 4,
-                ],
+                'rating' => 4,
                 'rating_comment' => null, // Tanpa komentar (2)
             ],
             [
@@ -146,13 +110,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Akses Single Sign-On (SSO) Inaproc terhambat setelah migrasi server pusat.',
                 'catatan_tatap_muka' => 'Reset token integrasi akun dan pengujian login berhasil di hadapan pemohon.',
                 'durasi_menit' => 40,
-                'ratings' => [
-                    'rating_kemudahan' => 3,
-                    'rating_efisiensi' => 4,
-                    'rating_sikap' => 4,
-                    'rating_kejelasan' => 4,
-                    'rating_kepuasan' => 4,
-                ],
+                'rating' => 4,
                 'rating_comment' => null, // Tanpa komentar (3)
             ],
             [
@@ -164,13 +122,7 @@ class PenilaianSampleSeeder extends Seeder
                 'detail_keperluan' => 'Konsultasi syarat kualifikasi penyedia jasa konsultansi non-konstruksi nilai di bawah 100 juta.',
                 'catatan_tatap_muka' => 'Diberikan checklist kelengkapan izin usaha berbasis risiko (NIB OSS RBA).',
                 'durasi_menit' => 30,
-                'ratings' => [
-                    'rating_kemudahan' => 5,
-                    'rating_efisiensi' => 5,
-                    'rating_sikap' => 5,
-                    'rating_kejelasan' => 5,
-                    'rating_kepuasan' => 5,
-                ],
+                'rating' => 5,
                 'rating_comment' => null, // Tanpa komentar (4)
             ],
         ];
@@ -204,11 +156,7 @@ class PenilaianSampleSeeder extends Seeder
                     'waktu_mulai_tatap_muka' => $startAt,
                     'waktu_selesai_tatap_muka' => $finishAt,
                     'catatan_tatap_muka' => $item['catatan_tatap_muka'],
-                    'rating_kemudahan' => $item['ratings']['rating_kemudahan'],
-                    'rating_efisiensi' => $item['ratings']['rating_efisiensi'],
-                    'rating_sikap' => $item['ratings']['rating_sikap'],
-                    'rating_kejelasan' => $item['ratings']['rating_kejelasan'],
-                    'rating_kepuasan' => $item['ratings']['rating_kepuasan'],
+                    'rating' => $item['rating'],
                     'rating_comment' => $item['rating_comment'],
                     'rated_at' => $ratedAt,
                 ]

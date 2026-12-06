@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Menyiapkan data untuk section "Penilaian Tamu" (distribusi rating + komentar terbaru)
  * yang ditampilkan di dashboard superadmin, pimpinan, dan agent.
+ *
+ * Penilaian tamu kini berupa skor bintang tunggal (kolom `rating`, 1–5)
+ * plus ulasan opsional — bukan lagi skala Likert per pertanyaan.
  */
 trait BuildsRatingDashboard
 {
@@ -23,7 +26,7 @@ trait BuildsRatingDashboard
     }
 
     /**
-     * Reservasi yang sudah dinilai lengkap oleh tamu (kelima kolom rating terisi).
+     * Reservasi yang sudah dinilai tamu (kolom rating terisi).
      *
      * @param  int|null  $agentId  null = seluruh agent, selain itu hanya reservasi milik agent tsb.
      * @param  string|null  $jenis  'uji' | 'historis' | null = ikut filter jenis data request.
@@ -36,15 +39,13 @@ trait BuildsRatingDashboard
             $query->where('agent_id', $agentId);
         }
 
-        foreach (array_keys(Reservation::RATING_QUESTIONS) as $ratingColumn) {
-            $query->whereNotNull($ratingColumn);
-        }
+        $query->whereNotNull('rating');
 
         return $query;
     }
 
     /**
-     * Rata-rata tiap kolom rating, sebagai stdClass tanpa cast model.
+     * Rata-rata skor bintang (1.00–5.00), sebagai stdClass tanpa cast model.
      *
      * toBase() sengaja dipakai: model Reservation meng-cast kolom rating ke integer,
      * sehingga AVG desimal (mis. 3.5) akan terpotong menjadi 3 bila lewat Eloquent.
@@ -55,20 +56,14 @@ trait BuildsRatingDashboard
      */
     private function ratingAveragesFor(?int $agentId = null, ?string $jenis = null): ?object
     {
-        $ratingColumns = array_keys(Reservation::RATING_QUESTIONS);
-
         return $this->ratedReservations($agentId, $jenis)
             ->toBase()
-            ->selectRaw(
-                collect($ratingColumns)
-                    ->map(fn (string $column) => "AVG({$column}) AS {$column}")
-                    ->implode(', ')
-            )
+            ->selectRaw('AVG(rating) AS rata_rata')
             ->first();
     }
 
     /**
-     * Jumlah jawaban per skala 1–5, sebagai stdClass tanpa cast model.
+     * Jumlah reservasi per skor bintang 1–5, sebagai stdClass tanpa cast model.
      *
      * @param  int|null  $agentId  null = seluruh agent, selain itu hanya reservasi milik agent tsb.
      * @param  string|null  $jenis  'uji' | 'historis' | null = ikut filter jenis data request.
@@ -76,19 +71,11 @@ trait BuildsRatingDashboard
      */
     private function ratingAnswerCountsFor(?int $agentId = null, ?string $jenis = null): ?object
     {
-        $ratingColumns = array_keys(Reservation::RATING_QUESTIONS);
-
         return $this->ratedReservations($agentId, $jenis)
             ->toBase()
             ->selectRaw(
-                collect(range(1, 5))
-                    ->map(function (int $score) use ($ratingColumns) {
-                        $cases = collect($ratingColumns)
-                            ->map(fn (string $column) => "CASE WHEN {$column} = {$score} THEN 1 ELSE 0 END")
-                            ->implode(' + ');
-
-                        return "SUM({$cases}) AS skor_{$score}";
-                    })
+                collect(Reservation::RATING_SCORES)
+                    ->map(fn (int $score) => "SUM(CASE WHEN rating = {$score} THEN 1 ELSE 0 END) AS skor_{$score}")
                     ->implode(', ')
             )
             ->first();
@@ -117,17 +104,26 @@ trait BuildsRatingDashboard
             $commentQuery->where('agent_id', $agentId);
         }
 
+        // Semua komentar dengan ulasan ditampilkan, diurutkan dari komentar
+        // terbaru (rated_at). Jumlah baris yang terlihat dibatasi oleh view
+        // (±3 baris + scroll), bukan oleh limit query.
         $ratingComments = $commentQuery
             ->with('agent:id,name')
             ->latest('rated_at')
-            ->limit(10)
             ->get();
+
+        $ratingAverages = $this->ratingAveragesFor($agentId, $jenis);
+        $ratingAnswerCounts = $this->ratingAnswerCountsFor($agentId, $jenis);
 
         return [
             'ratingJenis' => $jenis,
-            'ratingQuestions' => Reservation::RATING_QUESTIONS,
-            'ratingAverages' => $this->ratingAveragesFor($agentId, $jenis),
-            'ratingAnswerCounts' => $this->ratingAnswerCountsFor($agentId, $jenis),
+            'ratingLabels' => Reservation::RATING_LABELS,
+            'ratingScores' => Reservation::RATING_SCORES,
+            'ratingAverages' => $ratingAverages,
+            // Total reservasi yang sudah dinilai (bukan total jawaban skala).
+            'ratingTotal' => $ratingAverages === null ? 0 : (int) collect(Reservation::RATING_SCORES)
+                ->sum(fn (int $score) => (int) ($ratingAnswerCounts?->{"skor_{$score}"} ?? 0)),
+            'ratingAnswerCounts' => $ratingAnswerCounts,
             'ratingComments' => $ratingComments,
         ];
     }

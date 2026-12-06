@@ -25,25 +25,10 @@ class ResolveTabAuth
     {
         $tabId = $this->extractTabId($request);
 
+        // Tanpa tab id yang valid tidak ada yang perlu dipertahankan: jangan
+        // menyisipkan "_tab=" (nilai kosong) ke setiap redirect.
         if ($tabId === null) {
-            $response = $next($request);
-
-        if ($response instanceof RedirectResponse) {
-            $targetUrl = $response->getTargetUrl();
-            $parsed = parse_url($targetUrl);
-            $path = $parsed['path'] ?? '';
-            $isSameHost = ! isset($parsed['host']) || $parsed['host'] === $request->getHost();
-
-            if ($isSameHost && $path !== '/auth/login') {
-                parse_str($parsed['query'] ?? '', $query);
-                if (! array_key_exists('_tab', $query)) {
-                    $separator = str_contains($targetUrl, '?') ? '&' : '?';
-                    $response->setTargetUrl($targetUrl . $separator . '_tab=' . urlencode($tabId));
-                }
-            }
-        }
-
-        return $response;
+            return $next($request);
         }
 
         URL::defaults(['_tab' => $tabId]);

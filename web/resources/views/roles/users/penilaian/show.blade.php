@@ -132,54 +132,59 @@
                                         Penilaian Layanan <span class="text-red-600">*</span>
                                     </legend>
                                     <p class="mt-1 text-xs text-gray-500">
-                                        Pilih satu jawaban untuk setiap pernyataan di bawah ini.
+                                        Berikan skor bintang 1–5 untuk layanan yang Anda terima hari ini.
                                     </p>
 
-                                    @php($likertLabels = [1 => 'Sangat Tidak Setuju', 2 => 'Tidak Setuju', 3 => 'Netral', 4 => 'Setuju', 5 => 'Sangat Setuju'])
+                                    @php($starLabels = \App\Models\Reservation::RATING_LABELS)
 
-                                    <div class="mt-4 space-y-4">
-                                        @foreach (\App\Models\Reservation::RATING_QUESTIONS as $column => $questionLabel)
-                                            <div class="rounded-2xl border border-gray-200 bg-white p-4">
-                                                <p class="text-sm font-bold text-gray-800">
-                                                    {{ $loop->iteration }}. {{ $questionLabel }} <span class="text-red-600">*</span>
-                                                </p>
-                                                <p class="mt-1 text-xs leading-relaxed text-gray-500">
-                                                    "{{ \App\Models\Reservation::RATING_STATEMENTS[$column] }}"
-                                                </p>
-
-                                                <div class="mt-3 grid grid-cols-5 gap-2">
-                                                    @for ($score = 1; $score <= 5; $score++)
-                                                        <input
-                                                            type="radio"
-                                                            id="{{ $column }}-{{ $score }}"
-                                                            name="{{ $column }}"
-                                                            value="{{ $score }}"
-                                                            class="peer/q sr-only"
-                                                            {{ (int) old($column) === $score ? 'checked' : '' }}
-                                                            required
-                                                        >
-                                                        <label
-                                                            for="{{ $column }}-{{ $score }}"
-                                                            title="{{ $score }} - {{ $likertLabels[$score] }}"
-                                                            class="cursor-pointer rounded-xl border border-gray-200 bg-white px-1 py-2 text-center transition-all duration-200 hover:border-red-300 hover:bg-red-50 peer-checked/q:border-red-600 peer-checked/q:bg-red-600 peer-checked/q:text-white peer-focus/q:ring-2 peer-focus/q:ring-red-500 peer-focus/q:ring-offset-2"
-                                                        >
-                                                            <span class="block text-sm font-black">{{ $score }}</span>
-                                                            <span class="mt-0.5 hidden text-[10px] leading-tight sm:block">{{ $likertLabels[$score] }}</span>
-                                                        </label>
-                                                    @endfor
-                                                </div>
+                                    <div class="mt-4 rounded-2xl border border-gray-200 bg-white p-4">
+                                        <div id="rating-stars" class="flex flex-wrap items-center justify-between gap-4">
+                                            {{-- 5 tombol bintang (radio): ★ terisi sesuai skor yang dipilih --}}
+                                            <div class="flex items-center gap-1" role="radiogroup" aria-label="Skor penilaian">
+                                                @for ($score = 1; $score <= 5; $score++)
+                                                    <input
+                                                        type="radio"
+                                                        id="rating-{{ $score }}"
+                                                        name="rating"
+                                                        value="{{ $score }}"
+                                                        class="peer/rating sr-only"
+                                                        {{ (int) old('rating') === $score ? 'checked' : '' }}
+                                                        required
+                                                    >
+                                                    <label
+                                                        for="rating-{{ $score }}"
+                                                        title="{{ $score }} - {{ $starLabels[$score] }}"
+                                                        data-rating-star="{{ $score }}"
+                                                        class="rating-star flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-gray-200 bg-white text-2xl leading-none text-stone-300 transition-all duration-200 hover:border-red-300 hover:bg-red-50 peer-checked/rating:border-red-600 peer-checked/rating:bg-red-600 peer-checked/rating:text-white peer-focus/rating:ring-2 peer-focus/rating:ring-red-500 peer-focus/rating:ring-offset-2"
+                                                    >★</label>
+                                                @endfor
                                             </div>
-                                        @endforeach
+
+                                            {{-- Label skor yang terpilih --}}
+                                            <div class="flex items-center gap-2">
+                                                @foreach ($starLabels as $score => $label)
+                                                    <span
+                                                        class="rating-selected-label hidden text-sm font-black text-red-700"
+                                                        data-rating-label="{{ $score }}"
+                                                    >{{ $score }} – {{ $label }}</span>
+                                                @endforeach
+                                            </div>
+                                        </div>
+
+                                        {{-- Legend 1–5 --}}
+                                        <p class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+                                            @foreach ($starLabels as $legendScore => $legendLabel)
+                                                <span>
+                                                    <span class="font-bold text-gray-700">{{ $legendScore }}</span>
+                                                    = {{ $legendLabel }}
+                                                </span>
+                                            @endforeach
+                                        </p>
                                     </div>
 
-                                    <p class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                                        @foreach ($likertLabels as $legendScore => $legendLabel)
-                                            <span>
-                                                <span class="font-bold text-gray-700">{{ $legendScore }}</span>
-                                                = {{ $legendLabel }}
-                                            </span>
-                                        @endforeach
-                                    </p>
+                                    @error('rating')
+                                        <p class="mt-2 text-xs font-bold text-red-600">{{ $message }}</p>
+                                    @enderror
                                 </fieldset>
 
                                 <div class="mt-6">
@@ -223,3 +228,53 @@
 </div>
 
 @endsection
+
+@push('scripts')
+<script>
+    (function () {
+        var stars = document.querySelectorAll('[data-rating-star]');
+        if (!stars.length) return;
+
+        var labels = document.querySelectorAll('[data-rating-label]');
+
+        function paint(value) {
+            stars.forEach(function (star) {
+                var score = Number(star.getAttribute('data-rating-star'));
+                var isChecked = score === value;
+                // Bintang terisi (skor <= pilihan) berwarna kuning; sisanya abu.
+                star.classList.toggle('text-white', isChecked);
+                star.classList.toggle('text-amber-400', !isChecked && value > 0 && score <= value);
+                star.classList.toggle('text-stone-300', !(value > 0 && score <= value));
+            });
+
+            labels.forEach(function (label) {
+                var match = Number(label.getAttribute('data-rating-label')) === value;
+                label.classList.toggle('hidden', !match);
+                label.classList.toggle('block', match);
+            });
+        }
+
+        function current() {
+            var checked = document.querySelector('input[name="rating"]:checked');
+            return checked ? Number(checked.value) : 0;
+        }
+
+        document.querySelectorAll('input[name="rating"]').forEach(function (input) {
+            input.addEventListener('change', function () { paint(Number(input.value)); });
+        });
+
+        stars.forEach(function (star) {
+            star.addEventListener('mouseenter', function () {
+                paint(Number(star.getAttribute('data-rating-star')));
+            });
+            star.addEventListener('mouseleave', function () { paint(current()); });
+        });
+
+        document.getElementById('rating-stars').addEventListener('mouseleave', function () {
+            paint(current());
+        });
+
+        paint(current());
+    })();
+</script>
+@endpush

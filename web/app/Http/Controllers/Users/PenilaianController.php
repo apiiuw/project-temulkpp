@@ -55,12 +55,8 @@ class PenilaianController extends Controller
 
     public function store(Request $request, string $kodeReservasi)
     {
-        $ratingRules = array_fill_keys(
-            array_keys(Reservation::RATING_QUESTIONS),
-            'required|integer|between:' . self::MIN_RATING . ',' . self::MAX_RATING,
-        );
-
-        $validatedData = $request->validate($ratingRules + [
+        $validatedData = $request->validate([
+            'rating' => 'required|integer|between:' . self::MIN_RATING . ',' . self::MAX_RATING,
             'rating_comment' => 'nullable|string|max:' . self::MAX_COMMENT_LENGTH,
         ]);
 
@@ -78,12 +74,8 @@ class PenilaianController extends Controller
                 ->withErrors(['rating' => $ratingState['block_reason']]);
         }
 
-        $ratingPayload = collect(Reservation::RATING_QUESTIONS)
-            ->keys()
-            ->mapWithKeys(fn ($column) => [$column => (int) $validatedData[$column]])
-            ->all();
-
-        $reservation->update($ratingPayload + [
+        $reservation->update([
+            'rating' => (int) $validatedData['rating'],
             'rating_comment' => trim((string) ($validatedData['rating_comment'] ?? '')) ?: null,
             'rated_at' => Carbon::now(),
         ]);

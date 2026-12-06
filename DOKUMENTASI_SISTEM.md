@@ -3,7 +3,7 @@
 > Dokumen ini menjelaskan arsitektur, alur bisnis, endpoint, integrasi, dan
 > **struktur database beserta relasi antar tabel** pada aplikasi TemuLKPP.
 >
-> Terakhir diperbarui: November 2026
+> Terakhir diperbarui: Desember 2026
 
 ---
 
@@ -103,15 +103,19 @@ temulkpp-website/
 │   │   └── Models/           # Agent, AgentSchedule, Menu, Pimpinan, Reservation,
 │   │                         # ReservationSetting, RoleMenu, ServiceType, Superadmin, User
 │   ├── config/               # auth.php, superset.php, dll.
-│   ├── database/seeders/     # MenuSeeder, SuperadminSeeder, dll.
+│   ├── database/seeders/     # MenuSeeder, SuperadminSeeder, PenilaianSampleSeeder, dll.
 │   ├── resources/views/      # Blade (layouts/, partials/, roles/<peran>/)
 │   ├── routes/web.php        # seluruh route HTTP
 │   └── .env.docker           # konfigurasi yang dipakai container
 ├── apache/                   # Superset via Docker Compose
 │   ├── docker-compose.yml
 │   ├── superset_config.py    # feature flag, CSP, guest token, RLS
-│   ├── add_pimpinan_charts.py, add_triwulan_filter.py, ...  # provisioning idempoten
+│   ├── add_pimpinan_charts.py, add_triwulan_filter.py,
+│   │   fix_dashboard_layouts.py, ...                    # provisioning idempoten
 │   └── superset-data/superset.db
+├── docs/                     # Dokumentasi tambahan (SUPERSET_RATING_CHARTS.md)
+├── data_siap_import.sql      # Dump INSERT data historis (kolom rating tunggal)
+├── script_migrasi.py         # Konversi Excel (temulkpp.xlsx) → pernyataan INSERT
 └── .serena/memories/         # catatan arsitektur proyek
 ```
 
@@ -139,6 +143,33 @@ Poin penting:
 - **Rute publik tanpa login**: `/reservasi`, `/atur-ulang-jadwal`,
   `/penilaian`, `/agent/konfirmasi-tiket`, `/auth/login`.
 - Cookie session: `samesite=lax`, `httponly`, `secure=false` (dev lokal).
+
+### Login Multi-Tab (`_tab`)
+
+Login tidak hanya dipisah per guard, tetapi **per tab browser**. Banyak tab
+boleh memakai akun berbeda — bahkan akun dengan role sama — tanpa saling
+menendang:
+
+1. Saat login, `LoginController::store` membaca/membuat id tab
+   (`_tab`, pola `[A-Za-z0-9_-]{4,32}`) lalu menyimpan sesi ke session
+   `tab_auth.{tabId} = [guard => user_id]`, me-`regenerate` session, dan
+   meng-redirect ke `route("{guard}.dashboard", ['_tab' => $tabId])`.
+2. Middleware global `ResolveTabAuth` (dipasang paling awal di
+   `bootstrap/app.php`) membaca `_tab` dari query/body/header
+   `X-Tab-Id`, menyetel `URL::defaults(['_tab'])`, lalu me-`setUser()`
+   untuk tiap guard yang tercatat di `tab_auth.{tabId}` — sehingga route
+   `auth:<guard>` lolos tanpa login ulang.
+3. Redirect same-origin otomatis disisipi `?_tab=...` (kecuali ke
+   `/auth/login`); bila `_tab` tidak valid/kosong, **tidak** ada
+   parameter yang ditambahkan.
+4. Di sisi klien, `resources/js/app.js` mem-patch `window.fetch`: request
+   same-origin otomatis mendapat `?_tab=` + header `X-Tab-Id`, dan
+   panggilan `guest-token` Superset ikut meneruskannya.
+5. `POST /auth/logout` dengan `_tab` (+opsional `guard`) hanya menghapus
+   sesi tab itu; tanpa `_tab` seluruh `tab_auth` dihapus (logout semua).
+
+Halaman login menampilkan daftar sesi aktif per tab (nama, guard, tautan
+dashboard) dari session `tab_auth`.
 
 ---
 
@@ -184,6 +215,12 @@ Label tampilan (`Reservation::getStatusLabelAttribute`):
 | `expired_front_desk` | Kedaluwarsa |
 | `dialihkan_ke_l2` | Dialihkan ke L2 |
 
+> **Normalisasi status historis:** migrasi `2026_11_24_000001_normalize_garbage_historis_statuses`
+> memetakan 8 baris hasil impor Excel dengan status sampah (`nan`, `in_progress`)
+> pada `source = 'EXCEL_IMPORT'` menjadi `completed`, supaya kartu
+> "Layanan Selesai/Tidak Selesai" konsisten (Selesai 2394 → 2402).
+> Baris data uji tidak tersentuh (tidak ada yang ber-source `EXCEL_IMPORT`).
+
 ### Aturan Front Desk
 
 - Grace period **15 menit** setelah `tanggal_jam`.
@@ -204,15 +241,48 @@ Saat reservasi dibuat, agent ditugaskan otomatis dengan urutan bobot:
 Dari `reservation_settings` (lihat §7): Senin–Kamis, pagi 08:00–11:20, siang
 13:00–15:40, durasi 40 menit, maksimal 7 reservasi per slot.
 
+### Penilaian Tamu (Skor Bintang)
+
+Tamu menilai lewat `/penilaian/{kodeReservasi}` setelah sesi selesai:
+
+- **Satu skor bintang 1–5** pada kolom `reservations.rating`
+  (label: 1 = Sangat Buruk, 2 = Kurang, 3 = Cukup, 4 = Baik,
+  5 = Sangat Baik — konstanta `Reservation::RATING_LABELS`).
+- **Ulasan teks opsional** `rating_comment` (maks. 1000 karakter) +
+  `rated_at` waktu penilaian.
+- Sejak Desember 2026 skala **Likert 5 pertanyaan lama**
+  (`rating_kemudahan` … `rating_kepuasan`) dihapus oleh migrasi
+  `2026_12_03_000001_add_single_rating_to_reservations_table`;
+  nilai lama di-backfill sebagai rata-rata 5 kolom dibulatkan.
+- **Syarat boleh dinilai** (`PenilaianController::resolveRatingState`):
+  status `completed`, belum pernah dinilai, dan waktu selesai layanan
+  (`waktu_selesai_tatap_muka`, fallback `tanggal_jam`) masih **hari kalender
+  yang sama** dengan sekarang.
+- Hasilnya tampil di section **"Penilaian Tamu"** pada dashboard
+  superadmin/pimpinan/agent (partial `rating-dashboard.blade.php`):
+  rata-rata skor, sebaran jumlah + persentase per bintang, total ulasan,
+  porsi skor 4–5, dan daftar komentar terbaru (urut `rated_at` DESC).
+
 ### Mode "Data Uji" vs "Historis"
 
 Kontrol `?data=uji` pada halaman dashboard menyaring seluruh isi dashboard.
 Di database ditandai kolom `source` pada `reservations`:
 
-- `data-uji` → data uji (>= 2026-10-01)
-- `lkpp_gsheet` / lainnya → data historis
+- **Data uji** = `source = 'data-uji'` **ATAU** `tanggal_jam >= 2026-10-01`
+  (scope `Reservation::jenisData('uji')`)
+- **Historis** = kebalikannya (`source` bukan `data-uji`/NULL **DAN**
+  `tanggal_jam < 2026-10-01`)
 
 Pembatasan berlaku juga untuk Superset lewat klausul RLS pada guest token.
+
+**Kartu ringkasan dashboard** (Pimpinan & Superadmin, `DashboardController` /
+`SuperadminController@index`):
+
+| Kartu | Kondisi tampil | Isi |
+|---|---|---|
+| Layanan Selesai | selalu | `status = 'completed'` |
+| Layanan Proses | hanya mode uji | `pending`, `checked_in_front_desk`, `in_progress` |
+| Layanan Tidak Selesai | selalu | mode uji: `dialihkan_ke_l2` + `expired_front_desk`; historis: hanya `dialihkan_ke_l2` |
 
 ---
 
@@ -341,7 +411,7 @@ Database MySQL `temulkpp`, collation `utf8mb4_unicode_ci` (beberapa tabel
 
 | # | Tabel | Baris | Peran |
 |---|---|---:|---|
-| 1 | `reservations` | 2.768 | **Inti** — data reservasi & penilaian |
+| 1 | `reservations` | 2.770 | **Inti** — data reservasi & penilaian |
 | 2 | `agent_schedules` | 616 | Jadwal kerja agent per hari/jam/paritas |
 | 3 | `agents` | 16 | Akun agent (guard `agent`) |
 | 4 | `menus` | 17 | Master menu navigasi |
@@ -350,10 +420,14 @@ Database MySQL `temulkpp`, collation `utf8mb4_unicode_ci` (beberapa tabel
 | 7 | `reservation_settings` | 7 | Konfigurasi slot (key/value) |
 | 8 | `service_types` | 4 | Master jenis layanan |
 | 9 | `superadmins` | 1 | Akun superadmin (guard `superadmin`) |
-| 10 | `sessions` | 33 | Session Laravel |
-| 11 | `migrations` | 30 | Riwayat migrasi |
+| 10 | `sessions` | 7 | Session Laravel (`tab_auth.*` per tab + guard) |
+| 11 | `migrations` | 32 | Riwayat migrasi |
 | 12 | `cache` | 0 | Cache Laravel |
 | 13 | `cache_locks` | 0 | Lock cache |
+
+> Catatan: 1 baris `migrations` (`2026_09_26_000004_create_reservation_import_staging_tables`)
+> berasal dari migrasi staging impor yang file-nya sudah dihapus — tabel
+> stagingnya sendiri tidak ada di skema (lihat §13 no. 10).
 
 ---
 
@@ -408,11 +482,7 @@ erDiagram
         timestamp waktu_mulai_tatap_muka
         timestamp waktu_selesai_tatap_muka
         text catatan_tatap_muka
-        tinyint rating_kemudahan
-        tinyint rating_efisiensi
-        tinyint rating_sikap
-        tinyint rating_kejelasan
-        tinyint rating_kepuasan
+        tinyint rating
         text rating_comment
         timestamp rated_at
         timestamp created_at
@@ -558,12 +628,8 @@ erDiagram
 | `waktu_mulai_tatap_muka` | timestamp | YES | | | Mulai layanan |
 | `waktu_selesai_tatap_muka` | timestamp | YES | | | Selesai layanan |
 | `catatan_tatap_muka` | text | YES | | | Catatan agent |
-| `rating_kemudahan` | tinyint(3) unsigned | YES | | | Skor 1–5 |
-| `rating_efisiensi` | tinyint(3) unsigned | YES | | | Skor 1–5 |
-| `rating_sikap` | tinyint(3) unsigned | YES | | | Skor 1–5 |
-| `rating_kejelasan` | tinyint(3) unsigned | YES | | | Skor 1–5 |
-| `rating_kepuasan` | tinyint(3) unsigned | YES | | | Skor 1–5 |
-| `rating_comment` | text | YES | | | Komentar tamu |
+| `rating` | tinyint(3) unsigned | YES | | | Skor bintang 1–5 (1 = Sangat Buruk … 5 = Sangat Baik) |
+| `rating_comment` | text | YES | | | Ulasan tambahan (opsional) |
 | `rated_at` | timestamp | YES | | | Waktu penilaian |
 | `created_at` / `updated_at` | timestamp | YES | | | |
 
@@ -577,8 +643,12 @@ erDiagram
 
 **Catatan model (`Reservation.php`):**
 - Global scope `only_test_data` menyaring data berdasarkan `source`.
-- Scope `jenisData()` untuk mode historis/uji.
-- Accessor: `average_rating`, `has_complete_rating`, `status_label`.
+- Scope `jenisData()` untuk mode historis/uji (lihat §6).
+- Konstanta penilaian: `RATING_LABELS` (1 = Sangat Buruk … 5 = Sangat Baik)
+  dan `RATING_SCORES = [1..5]` — bekas `RATING_QUESTIONS`/`RATING_STATEMENTS`
+  (Likert 5 pertanyaan) sudah dihapus.
+- Accessor: `average_rating` (kini = `round(rating, 1)`), `has_complete_rating`
+  (`rating !== null`), `status_label`.
 - **Tidak ada SoftDeletes** — penghapusan bersifat permanen.
 
 ---
@@ -755,6 +825,25 @@ Diterapkan **hanya ke dataset yang punya kolom `tanggal_jam`** (dataset id 1, 4,
 Dataset `agents` (id 2) dan `virtual_roles` (id 3) tidak boleh kena filter
 (akan error `Unknown column 'tanggal_jam'`).
 
+### Dataset Rating (id 5) — skor bintang tunggal
+
+Sejak migrasi `2026_12_03_000001_add_single_rating_to_reservations_table`
+(Des 2026) SQL dataset virtual rating **wajib memakai kolom `rating`** —
+bukan lagi UNION 5 kolom Likert lama. Detail lengkap + chart terkait ada di
+`docs/SUPERSET_RATING_CHARTS.md`. Ringkasannya:
+
+```sql
+-- rating_rata_rata: satu baris per reservasi yang sudah dinilai
+SELECT tahun, kode_reservasi, agent_id, rated_at, rating AS skor_rata_rata
+FROM reservations WHERE rating IS NOT NULL;
+```
+
+> **PENTING:** bila SQL di Superset belum diperbarui, chart penilaian akan
+> error `Unknown column 'rating_kemudahan'`. Perbarui via
+> Datasets → Edit → SQL → Save (script provisioning
+> `add_triwulan_filter.py` / `add_jenis_data_filter.py` juga sudah ikut
+> menulis SQL baru saat dijalankan).
+
 ### Konfigurasi Superset (`apache/superset_config.py`)
 
 | Konfigurasi | Nilai | Keterangan |
@@ -775,9 +864,15 @@ superset db upgrade
   → python /app/sync_mysql_connection.py      # sinkron URI MySQL dari MYSQL_URI
   → superset init                             # role & permission
   → python /app/add_pimpinan_charts.py        # dataset + chart (idempoten)
-  → python /app/add_triwulan_filter.py         # filter "Tahun"/"Triwulan" (idempoten)
-  → python /app/add_jenis_data_filter.py       # filter "Jenis Data"
+  → python /app/add_triwulan_filter.py        # filter "Tahun"/"Triwulan" (idempoten)
+  → python /app/fix_dashboard_layouts.py      # rapikan layout KPI/chart + warna (idempoten)
+  → gunicorn :8088
 ```
+
+> `add_jenis_data_filter.py` (kolom computed `jenis_data` + native filter
+> "Jenis Data") **tidak** ikut rantai boot — dijalankan manual di dalam
+> container bila filter perlu dibuat/diperbarui:
+> `docker compose exec superset python /app/add_jenis_data_filter.py`.
 
 ### Dashboard yang tersedia di Superset
 
@@ -879,6 +974,7 @@ docker compose logs -f superset
 |---|---|---|
 | backend | 768 MB | 1.0 |
 | frontend | 384 MB | 0.75 |
+| superset | 1024 MB | 1.5 |
 
 ### Volume Bind-mount (backend)
 
@@ -904,7 +1000,9 @@ di-mount dari host → edit kode tanpa rebuild image.
 | 7 | `sessions.user_id` tanpa FK polimorfik | Query session harus tahu guard aktif | Documentasikan; tambahkan kolom `guard` bila perlu |
 | 8 | Password default superadmin `password` (seeder) & admin Superset `admin/admin123` | Risiko keamanan bila ter-expose | Ganti di lingkungan non-lokal |
 | 9 | `WTF_CSRF_ENABLED=False`, `PREVENT_UNSAFE_DB_CONNECTIONS=False` | Hanya aman untuk **dev lokal** | Matikan/mubah untuk produksi |
-| 10 | Tabel staging `reservation_import_batches/rows` **tidak ada** di skema 13 tabel ini | Dokumen lain mungkin menyebutnya | Verifikasi bila fitur impor diaktifkan kembali |
+| 10 | Tabel staging `reservation_import_batches/rows` **tidak ada** di skema 13 tabel ini (baris migrasinya masih tercatat di `migrations`) | Dokumen lain mungkin menyebutnya | Verifikasi bila fitur impor diaktifkan kembali |
+| 11 | SQL dataset virtual Superset (id 4 & 5) disimpan di **metadata Superset**, bukan di repo | Setelah migrasi kolom, chart bisa error `Unknown column` sampai SQL diperbarui manual | Ikuti `docs/SUPERSET_RATING_CHARTS.md`; jalankan ulang script provisioning idempoten |
+| 12 | Backfill migrasi rating tunggal memakai `ROUND(AVG)` 5 kolom lama | Skor per pertanyaan lama **tidak bisa direkonstruksi** dari 1 angka (migrasi `down` hanya menyalin `rating` ke semua kolom) | Backup DB sebelum `php artisan migrate` bila data Likert lama masih dibutuhkan |
 
 ---
 
