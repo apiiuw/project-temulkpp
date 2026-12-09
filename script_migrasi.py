@@ -75,7 +75,7 @@ for idx in range(total_rows):
     sql_statements.append(query)
 
 # 4. Simpan ke file SQL
-output_file = 'data_siap_import.sql'
+output_file = 'data_temulkpp_clean.sql'
 with open(output_file, 'w', encoding='utf-8') as f:
     f.write('\n'.join(sql_statements))
 

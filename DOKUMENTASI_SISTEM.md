@@ -114,10 +114,19 @@ temulkpp-website/
 │   │   fix_dashboard_layouts.py, ...                    # provisioning idempoten
 │   └── superset-data/superset.db
 ├── docs/                     # Dokumentasi tambahan (SUPERSET_RATING_CHARTS.md)
-├── data_siap_import.sql      # Dump INSERT data historis (kolom rating tunggal)
+├── data_temulkpp_clean.sql  # Dump INSERT data historis (kolom rating tunggal)
 ├── script_migrasi.py         # Konversi Excel (temulkpp.xlsx) → pernyataan INSERT
 └── .serena/memories/         # catatan arsitektur proyek
 ```
+
+> **Catatan penamaan (Des 2026):** file dump INSERT data historis berganti nama
+> dari `data_siap_import.sql` menjadi **`data_temulkpp_clean.sql`** (backup
+> sebelum normalisasi ikut berganti menjadi
+> `data_temulkpp_clean.sql.bak-before-normalize`). `script_migrasi.py` juga
+> sudah menulis output ke nama baru. Nama lama mungkin masih muncul di commit,
+> issue, atau catatan lama — merujuk ke file yang sama. Perubahan nama ini
+> **tidak memengaruhi Apache Superset**: Superset menarik data langsung dari
+> tabel MySQL `temulkpp`, bukan dari file dump ini.
 
 ---
 
